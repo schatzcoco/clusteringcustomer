@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>โปรแกรมแสดงข้อมูลบนแผนที่</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    
+    <!-- SheetJS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <!-- Leaflet JS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+        
+        .sidebar {
+            min-width: 350px;
+            max-width: 400px;
+            width: 350px;
+            background-color: white;
+            padding: 20px;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+        
+        .map-container {
+            flex: 1;
+            position: relative;
+            min-width: 0;
+        }
+        
+        #map {
+            height: 100%;
+            width: 100%;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        input[type="file"], select {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 10px 15px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        
+        button:hover {
+            background-color: #0056b3;
+        }
+        
+        button:disabled {
+            background-color: #6c757d;
+            cursor: not-allowed;
+        }
+        
+        .layer-item {
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+        
+        .layer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 5px;
+        }
+        
+        .layer-name {
+            font-weight: bold;
+        }
+        
+        .layer-controls {
+            display: flex;
+            gap: 5px;
+        }
+        
+        .layer-controls button {
+            padding: 5px 10px;
+            font-size: 12px;
+            margin: 0;
+        }
+        
+        .color-picker {
+            width: 30px;
+            height: 30px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+        }
+        
+        .status.success {
+            background-color: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+        
+        .status.error {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+        }
+        
+        .column-mapping {
+            display: none;
+            background-color: #e9ecef;
+            padding: 15px;
+            border-radius: 4px;
+            margin-top: 10px;
+        }
+        
+        h2 {
+            color: #333;
+            border-bottom: 2px solid #007bff;
+            padding-bottom: 10px;
+        }
+        
+        h3 {
+            color: #555;
+            margin-top: 20px;
+        }
+        
+        .share-section {
+            display: none;
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #e7f3ff;
+            border-radius: 4px;
+            border: 1px solid #b3d9ff;
+        }
+        
+        .share-button {
+            background-color: #17a2b8;
+            width: 100%;
+        }
+        
+        .share-button:hover {
+            background-color: #138496;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="sidebar">
+            <h2>โปรแกรมแสดงข้อมูลบนแผนที่</h2>
+            
+            <div id="status"></div>
+            
+            <div class="form-group">
+                <label for="excelFile">อัปโหลดไฟล์ Excel/CSV:</label>
+                <input type="file" id="excelFile" accept=".xlsx,.xls,.csv" />
+            </div>
+            
+            <div id="columnMapping" class="column-mapping">
+                <h3>เลือกคอลัมน์สำหรับข้อมูล:</h3>
+                
+                <div class="form-group">
+                    <label for="latColumn">Latitude (ละติจูด):</label>
+                    <select id="latColumn"></select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="lngColumn">Longitude (ลองจิจูด):</label>
+                    <select id="lngColumn"></select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="labelColumn">Label (ป้ายกำกับ):</label>
+                    <select id="labelColumn"></select>
+                </div>
+                
+                <div class="form-group">
+                    <label for="markerColor">สีของ Marker:</label>
+                    <input type="color" id="markerColor" value="#ff0000" class="color-picker" />
+                </div>
+                
+                <button onclick="addLayer()">เพิ่ม Layer</button>
+            </div>
+            
+            <h3>Layers ที่มีอยู่:</h3>
+            <div id="layersList"></div>
+            
+            <div id="shareSection" class="share-section">
+                <h3>แชร์แผนที่:</h3>
+                <button onclick="downloadMapHTML()" class="share-button">ดาวน์โหลดไฟล์แผนที่ (HTML)</button>
+                <p style="font-size: 12px; color: #666; margin-top: 10px;">
+                    คลิกเพื่อดาวน์โหลดไฟล์ HTML ที่มีแผนที่และข้อมูลทั้งหมด<br>
+                    สามารถเปิดไฟล์และแชร์ให้ผู้อื่นได้โดยตรง
+                </p>
+            </div>
+        </div>
+        
+        <div class="map-container">
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <script>
+        const map = L.map('map').setView([13.7563, 100.5018], 6);
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+        
+        let layers = {};
+        let currentData = null;
+        let layerCounter = 1;
+        
+        document.getElementById('excelFile').addEventListener('change', handleFile);
+        
+        function handleFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            document.getElementById('columnMapping').style.display = 'none';
+            showStatus('กำลังอ่านไฟล์...', 'success');
+            
+            const fileName = file.name.toLowerCase();
+            const reader = new FileReader();
+            
+            reader.onload = function(event) {
+                try {
+                    let data;
+                    
+                    if (fileName.endsWith('.csv')) {
+                        const csvText = event.target.result;
+                        data = parseCSV(csvText);
+                    } else {
+                        const workbook = XLSX.read(event.target.result, {type: 'binary'});
+                        const firstSheetName = workbook.SheetNames[0];
+                        const worksheet = workbook.Sheets[firstSheetName];
+                        data = XLSX.utils.sheet_to_json(worksheet);
+                    }
+                    
+                    currentData = data;
+                    
+                    if (currentData.length === 0) {
+                        showStatus('ไฟล์ว่างเปล่า หรือไม่มีข้อมูล', 'error');
+                        return;
+                    }
+                    
+                    const columns = Object.keys(currentData[0]);
+                    if (columns.length === 0) {
+                        showStatus('ไม่พบคอลัมน์ในไฟล์', 'error');
+                        return;
+                    }
+                    
+                    populateColumnSelects(columns);
+                    showStatus(`อ่านไฟล์สำเร็จ! พบข้อมูล ${currentData.length} แถว, ${columns.length} คอลัมน์`, 'success');
+                    document.getElementById('columnMapping').style.display = 'block';
+                    
+                } catch (error) {
+                    console.error('File reading error:', error);
+                    showStatus('เกิดข้อผิดพลาดในการอ่านไฟล์: ' + error.message, 'error');
+                }
+            };
+            
+            reader.onerror = function() {
+                showStatus('ไม่สามารถอ่านไฟล์ได้', 'error');
+            };
+            
+            if (fileName.endsWith('.csv')) {
+                reader.readAsText(file, 'UTF-8');
+            } else {
+                reader.readAsBinaryString(file);
+            }
+        }
+        
+        function parseCSV(csvText) {
+            const lines = csvText.split('\n').filter(line => line.trim() !== '');
+            if (lines.length === 0) return [];
+            
+            const headers = lines[0].split(',').map(header => header.trim().replace(/"/g, ''));
+            const data = [];
+            
+            for (let i = 1; i < lines.length; i++) {
+                const values = lines[i].split(',').map(value => value.trim().replace(/"/g, ''));
+                const row = {};
+                headers.forEach((header, index) => {
+                    row[header] = values[index] || '';
+                });
+                data.push(row);
+            }
+            
+            return data;
+        }
+        
+        function populateColumnSelects(columns) {
+            const selects = ['latColumn', 'lngColumn', 'labelColumn'];
+            
+            selects.forEach(selectId => {
+                const select = document.getElementById(selectId);
+                select.innerHTML = '<option value="">-- เลือกคอลัมน์ --</option>';
+                
+                columns.forEach(column => {
+                    const option = document.createElement('option');
+                    option.value = column;
+                    option.textContent = column;
+                    select.appendChild(option);
+                });
+            });
+            
+            autoDetectColumns(columns);
+        }
+        
+        function autoDetectColumns(columns) {
+            const latPatterns = ['lat', 'latitude', 'ละติจูด', 'lat_', 'y'];
+            const lngPatterns = ['lng', 'lon', 'longitude', 'ลองจิจูด', 'lng_', 'x'];
+            const labelPatterns = ['name', 'label', 'title', 'ชื่อ', 'หัวข้อ', 'place'];
+            
+            for (let pattern of latPatterns) {
+                const match = columns.find(col => col.toLowerCase().includes(pattern.toLowerCase()));
+                if (match) {
+                    document.getElementById('latColumn').value = match;
+                    break;
+                }
+            }
+            
+            for (let pattern of lngPatterns) {
+                const match = columns.find(col => col.toLowerCase().includes(pattern.toLowerCase()));
+                if (match) {
+                    document.getElementById('lngColumn').value = match;
+                    break;
+                }
+            }
+            
+            for (let pattern of labelPatterns) {
+                const match = columns.find(col => col.toLowerCase().includes(pattern.toLowerCase()));
+                if (match) {
+                    document.getElementById('labelColumn').value = match;
+                    break;
+                }
+            }
+        }
+        
+        function addLayer() {
+            if (!currentData) {
+                showStatus('กรุณาอัปโหลดไฟล์ Excel ก่อน', 'error');
+                return;
+            }
+            
+            const latColumn = document.getElementById('latColumn').value;
+            const lngColumn = document.getElementById('lngColumn').value;
+            const labelColumn = document.getElementById('labelColumn').value;
+            const layerName = `Layer ${layerCounter}`;
+            const markerColor = document.getElementById('markerColor').value;
+            
+            if (!latColumn || !lngColumn) {
+                showStatus('กรุณาเลือกคอลัมน์ Latitude และ Longitude', 'error');
+                return;
+            }
+            
+            try {
+                const layerGroup = L.featureGroup();
+                let validPoints = 0;
+                let invalidPoints = 0;
+                
+                const customIcon = L.divIcon({
+                    html: `<div style="background-color: ${markerColor}; width: 12px; height: 12px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.3);"></div>`,
+                    className: 'custom-marker',
+                    iconSize: [16, 16],
+                    iconAnchor: [8, 8]
+                });
+                
+                currentData.forEach((row, index) => {
+                    const lat = parseFloat(row[latColumn]);
+                    const lng = parseFloat(row[lngColumn]);
+                    const label = row[labelColumn] || `Point ${index + 1}`;
+                    
+                    if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+                        const marker = L.marker([lat, lng], {icon: customIcon});
+                        
+                        let popupContent = `<b>${label}</b><br>`;
+                        Object.keys(row).forEach(key => {
+                            if (key !== latColumn && key !== lngColumn) {
+                                popupContent += `${key}: ${row[key]}<br>`;
+                            }
+                        });
+                        
+                        marker.bindPopup(popupContent);
+                        layerGroup.addLayer(marker);
+                        validPoints++;
+                    } else {
+                        invalidPoints++;
+                    }
+                });
+                
+                if (validPoints === 0) {
+                    showStatus('ไม่พบข้อมูลพิกัดที่ถูกต้อง', 'error');
+                    return;
+                }
+                
+                layerGroup.addTo(map);
+                const layerId = `layer_${Date.now()}`;
+                layers[layerId] = {
+                    name: layerName,
+                    group: layerGroup,
+                    color: markerColor,
+                    visible: true,
+                    pointCount: validPoints
+                };
+                
+                updateLayersList();
+                
+                if (validPoints > 0) {
+                    try {
+                        if (layerGroup.getLayers().length > 0) {
+                            map.fitBounds(layerGroup.getBounds(), {padding: [10, 10]});
+                        }
+                    } catch (boundsError) {
+                        console.log('Could not fit bounds');
+                    }
+                }
+                
+                let message = `เพิ่ม Layer "${layerName}" สำเร็จ! (${validPoints} จุด)`;
+                if (invalidPoints > 0) {
+                    message += ` มีข้อมูลไม่ถูกต้อง ${invalidPoints} รายการ`;
+                }
+                showStatus(message, 'success');
+                
+                layerCounter++;
+                
+                if (Object.keys(layers).length >= 1) {
+                    document.getElementById('shareSection').style.display = 'block';
+                }
+                
+            } catch (error) {
+                console.error('Layer addition error:', error);
+                showStatus('เกิดข้อผิดพลาดในการเพิ่ม Layer: ' + error.message, 'error');
+            }
+        }
+        
+        function updateLayersList() {
+            const layersList = document.getElementById('layersList');
+            layersList.innerHTML = '';
+            
+            if (Object.keys(layers).length === 0) {
+                layersList.innerHTML = '<p style="color: #666; font-style: italic;">ยังไม่มี Layer</p>';
+                document.getElementById('shareSection').style.display = 'none';
+                return;
+            }
+            
+            Object.entries(layers).forEach(([layerId, layer]) => {
+                const layerDiv = document.createElement('div');
+                layerDiv.className = 'layer-item';
+                
+                layerDiv.innerHTML = `
+                    <div class="layer-header">
+                        <span class="layer-name">${layer.name}</span>
+                        <div style="display: flex; align-items: center; gap: 5px;">
+                            <div style="width: 12px; height: 12px; background-color: ${layer.color}; border-radius: 50%; border: 2px solid white;"></div>
+                            <span style="font-size: 12px; color: #666;">(${layer.pointCount} จุด)</span>
+                        </div>
+                    </div>
+                    <div class="layer-controls">
+                        <button onclick="toggleLayer('${layerId}')" style="background-color: ${layer.visible ? '#28a745' : '#6c757d'}">
+                            ${layer.visible ? 'แสดง' : 'ซ่อน'}
+                        </button>
+                        <button onclick="removeLayer('${layerId}')" style="background-color: #dc3545">ลบ</button>
+                    </div>
+                `;
+                
+                layersList.appendChild(layerDiv);
+            });
+        }
+        
+        function toggleLayer(layerId) {
+            const layer = layers[layerId];
+            if (layer.visible) {
+                map.removeLayer(layer.group);
+                layer.visible = false;
+            } else {
+                layer.group.addTo(map);
+                layer.visible = true;
+            }
+            updateLayersList();
+        }
+        
+        function removeLayer(layerId) {
+            if (confirm(`คุณต้องการลบ Layer "${layers[layerId].name}" หรือไม่?`)) {
+                map.removeLayer(layers[layerId].group);
+                delete layers[layerId];
+                updateLayersList();
+                showStatus('ลบ Layer สำเร็จ', 'success');
+            }
+        }
+        
+        function showStatus(message, type) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.innerHTML = message;
+            statusDiv.className = `status ${type}`;
+            
+            if (type === 'success') {
+                setTimeout(() => {
+                    statusDiv.innerHTML = '';
+                    statusDiv.className = '';
+                }, 3000);
+            }
+        }
+        
+        function downloadMapHTML() {
+            try {
+                const mapCenter = map.getCenter();
+                const mapZoom = map.getZoom();
+                
+                const mapData = {
+                    center: [mapCenter.lat, mapCenter.lng],
+                    zoom: mapZoom,
+                    layers: []
+                };
+                
+                let totalPoints = 0;
+                
+                Object.entries(layers).forEach(([layerId, layer]) => {
+                    if (layer.visible) {
+                        const layerData = {
+                            name: layer.name,
+                            color: layer.color,
+                            points: []
+                        };
+                        
+                        layer.group.eachLayer(function(marker) {
+                            const latlng = marker.getLatLng();
+                            const popup = marker.getPopup();
+                            layerData.points.push({
+                                lat: latlng.lat,
+                                lng: latlng.lng,
+                                popup: popup ? popup.getContent() : ''
+                            });
+                            totalPoints++;
+                        });
+                        
+                        mapData.layers.push(layerData);
+                    }
+                });
+                
+                if (totalPoints === 0) {
+                    showStatus('ไม่มีข้อมูลที่จะแชร์', 'error');
+                    return;
+                }
+                
+                const htmlContent = createStandaloneHTML(mapData);
+                
+                const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `map_${new Date().getTime()}.html`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                
+                showStatus(`ดาวน์โหลดไฟล์แผนที่สำเร็จ! (${totalPoints} จุดข้อมูล)`, 'success');
+                
+            } catch (error) {
+                console.error('Download error:', error);
+                showStatus('เกิดข้อผิดพลาด: ' + error.message, 'error');
+            }
+        }
+        
+        function createStandaloneHTML(mapData) {
+            const totalPoints = mapData.layers.reduce((sum, layer) => sum + layer.points.length, 0);
+            
+            return `<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>แผนที่แชร์ - ${mapData.layers.length} Layers, ${totalPoints} จุด</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"><\/script>
+    <style>
+        body { margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #map { height: 100vh; width: 100vw; }
+        .info-panel { 
+            position: fixed; top: 10px; right: 10px; 
+            background: white; padding: 15px; border-radius: 8px; 
+            box-shadow: 0 2px 10px rgba(0,0,0,0.2); z-index: 1000;
+            max-width: 280px; max-height: 80vh; overflow-y: auto;
+        }
+        .info-panel h3 { margin: 0 0 10px 0; color: #333; font-size: 18px; }
+        .layer-item { 
+            margin: 8px 0; padding: 10px; 
+            background: #f8f9fa; border-radius: 4px; 
+            border-left: 4px solid;
+        }
+        .layer-item strong { display: block; margin-bottom: 4px; color: #333; }
+        .layer-item small { color: #666; }
+        .stats { 
+            margin-top: 15px; padding-top: 15px; 
+            border-top: 1px solid #dee2e6; 
+            font-size: 12px; color: #666; 
+        }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div class="info-panel">
+        <h3>แผนที่ที่แชร์</h3>
+        <div id="layers-info"></div>
+        <div class="stats">
+            <strong>สถิติ:</strong><br>
+            Layers ทั้งหมด: ${mapData.layers.length}<br>
+            จุดข้อมูลทั้งหมด: ${totalPoints}
+        </div>
+    </div>
+
+    <script>
+        const map = L.map('map').setView([${mapData.center[0]}, ${mapData.center[1]}], ${mapData.zoom});
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+        
+        const mapData = ${JSON.stringify(mapData)};
+        const layersInfo = document.getElementById('layers-info');
+        
+        mapData.layers.forEach((layerData, index) => {
+            const layerGroup = L.featureGroup();
+            
+            const customIcon = L.divIcon({
+                html: '<div style="background-color: ' + layerData.color + '; width: 12px; height: 12px; border-radius: 50%; border: 2px solid white; box-shadow: 0 0 4px rgba(0,0,0,0.3);"><\/div>',
+                className: 'custom-marker',
+                iconSize: [16, 16],
+                iconAnchor: [8, 8]
+            });
+            
+            layerData.points.forEach((point, pointIndex) => {
+                const marker = L.marker([point.lat, point.lng], {icon: customIcon});
+                if (point.popup) {
+                    const googleMapsUrl = 'https://www.google.com/maps?q=' + point.lat + ',' + point.lng;
+                    const enhancedPopup = point.popup + 
+                        '<hr style="margin: 8px 0; border: none; border-top: 1px solid #ddd;">' +
+                        '<a href="' + googleMapsUrl + '" target="_blank" style="display: inline-block; background-color: #4285f4; color: white; padding: 6px 12px; text-decoration: none; border-radius: 4px; font-size: 12px; margin-top: 5px;">เปิดใน Google Maps<\/a>';
+                    marker.bindPopup(enhancedPopup);
+                }
+                layerGroup.addLayer(marker);
+            });
+            
+            layerGroup.addTo(map);
+            
+            const layerDiv = document.createElement('div');
+            layerDiv.className = 'layer-item';
+            layerDiv.style.borderLeftColor = layerData.color;
+            layerDiv.innerHTML = '<strong>' + layerData.name + '<\/strong><small>' + layerData.points.length + ' จุด<\/small>';
+            layersInfo.appendChild(layerDiv);
+        });
+        
+        const allPoints = [];
+        mapData.layers.forEach(layer => {
+            layer.points.forEach(point => {
+                allPoints.push([point.lat, point.lng]);
+            });
+        });
+        
+        if (allPoints.length > 1) {
+            map.fitBounds(allPoints, {padding: [50, 50]});
+        }
+    <\/script>
+</body>
+</html>`;
+        }
+    </script>
+</body>
+</html>
